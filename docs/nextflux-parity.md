@@ -49,7 +49,7 @@
 
 | 能力 | Nextflux | 本插件 | 说明 |
 | --- | --- | --- | --- |
-| 正文清洗 / 目录 / 进度条 | `ArticleBody` / `ArticleReadingRail` | ✅ 已有 | 目录 ≥3 个标题才出现 |
+| 正文清洗 / 目录 / 阅读导轨 | `ArticleBody` / `ArticleReadingRail` | ✅ 已有 | 目录 ≥3 个标题才出现；导轨在设置里打开，无顶部进度条 |
 | 阅读导轨（分节刻度） | `ArticleReadingRail.jsx` | ✅ 已补 | 右侧刻度，点击跳转；偏好开关 |
 | 字号 / 行高 / 行宽 / 字体 / 两端对齐 / 标题字号 | `Readability.jsx` | ✅ 已补 | 字体给了系统/黑体/宋体/等宽四档，不引外部字体文件 |
 | 上一条 / 下一条 / 关闭 | `ArticleNavigationControls` | ✅ 已有 | 工具栏最左是关闭按钮（与 `Esc` 同一条路径），旁边是上/下一条；图标 + hover 文字 |

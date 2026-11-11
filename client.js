@@ -1562,7 +1562,7 @@ window.__ModuleLoader__.load({
       "prefs.previewLines": "列表摘要行数",
       "prefs.showFavicon": "列表显示源图标",
       "prefs.dimRead": "弱化已读文章",
-      "prefs.showReadingRail": "显示阅读进度条",
+      "prefs.showReadingRail": "显示阅读导轨",
       "prefs.cardImage": "封面图",
       "prefs.cardNone": "不显示",
       "prefs.cardSmall": "小图",
@@ -2292,7 +2292,6 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-reader{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--dsw-alias-bg-base);position:relative}
 .mrss-reader-head{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);backdrop-filter:blur(6px);z-index:2}
 .mrss-reader-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;row-gap:6px;min-width:0;margin-left:auto}
-.mrss-progress{position:absolute;top:0;left:0;height:2px;background:var(--dsw-alias-brand-primary);transition:width .1s linear;z-index:3}
 .mrss-article-scroll{overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
 .mrss-article{--mrss-pad-inline:32px;--mrss-reading-color:var(--dsw-alias-label-primary);--mrss-muted:var(--dsw-alias-label-secondary);max-width:var(--mrss-reading-width,65ch);margin:0 auto;padding:26px var(--mrss-pad-inline) 96px;font-size:var(--mrss-reading-size,16px);line-height:var(--mrss-reading-line-height,1.75);font-family:var(--mrss-reading-font,inherit);text-align:var(--mrss-reading-align,left);color:var(--mrss-reading-color);word-break:break-word;overflow-wrap:break-word;font-synthesis:none;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 @media (max-width:720px){.mrss-article{--mrss-pad-inline:20px;padding-top:18px}}
@@ -5717,7 +5716,6 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
           )
           : articleState === 'ready' && article
           ? h(React.Fragment, null,
-            h('div', { className: 'mrss-progress', style: { width: `${progress}%` } }),
             h('div', { className: 'mrss-reader-head' },
               h(Tip, { tip: t('reader.close'), align: 'start' },
                 h('button', {
