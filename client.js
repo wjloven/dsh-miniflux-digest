@@ -2181,7 +2181,11 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------------
 
     const CSS = `
-.mrss-root{display:flex;height:100%;min-height:0;flex:1;align-self:stretch;box-sizing:border-box;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.5;overflow:hidden;position:relative}
+.mrss-root{--mrss-chrome-h:52px;--mrss-foot-h:56px;display:flex;height:100%;min-height:0;flex:1;align-self:stretch;box-sizing:border-box;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.5;overflow:hidden;position:relative}
+/* One chrome row across the three columns: every header carries the same
+   height, so the three top rules land on one line, and the two bottom bars
+   carry the same height so their top rules agree as well. */
+.mrss-side-head,.mrss-list-head,.mrss-reader-head,.mrss-digest-bar{min-height:var(--mrss-chrome-h)}
 /* The host does not ship a global border-box reset (its own components opt in
    per subtree), so the panel carries its own. Without it the search field and
    list rows grow by their padding and spill past the list column. */
@@ -2192,7 +2196,7 @@ window.__ModuleLoader__.load({
 html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(--dsh-frame-top-clearance,48px)}
 .mrss-side{width:256px;flex:none;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);container-type:inline-size}
 .mrss-side[data-collapsed="true"]{display:none}
-.mrss-side-head{padding:9px 8px 8px 11px;display:flex;align-items:center;gap:1px;min-height:52px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.mrss-side-head{padding:0 8px 0 11px;display:flex;align-items:center;gap:1px;border-bottom:1px solid var(--dsw-alias-border-l1)}
 .mrss-brand{display:flex;align-items:center;gap:7px;min-width:0;flex:1;padding-right:4px}
 .mrss-brand .mrss-icon{opacity:.85}
 .mrss-brand-text{display:flex;flex-direction:column;gap:0;min-width:0}
@@ -2226,7 +2230,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-feedtitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mrss-warn-flag{display:inline-flex;align-items:center;flex:none;color:var(--dsw-alias-state-warn-primary)}
 .mrss-warn-flag svg{display:block}
-.mrss-side-foot{padding:8px;border-top:1px solid var(--dsw-alias-border-l1);display:flex;align-items:center;gap:2px;margin-top:auto;background:var(--dsw-alias-bg-layer-1)}
+.mrss-side-foot{height:var(--mrss-foot-h);padding:0 8px;border-top:1px solid var(--dsw-alias-border-l1);display:flex;align-items:center;gap:2px;margin-top:auto;background:var(--dsw-alias-bg-layer-1)}
 .mrss-switch-account{display:flex;align-items:center;gap:9px;flex:1;min-width:0;padding:6px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left}
 .mrss-switch-account:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
 .mrss-avatar{width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground);font-size:12px;font-weight:600;text-transform:uppercase}
@@ -2235,7 +2239,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-account-server{font-size:11px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mrss-account-chevron{width:14px;height:14px;opacity:.4;flex:none}
 .mrss-switch-account:hover .mrss-account-chevron{opacity:.7}
-.mrss-tabs{padding:8px 8px 12px;display:flex;justify-content:center;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
+.mrss-tabs{height:var(--mrss-foot-h);padding:0 8px;display:flex;align-items:center;justify-content:center;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
 .mrss-tabs>div{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1)}
 .mrss-tab{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;padding:4px 12px;border-radius:999px;cursor:pointer}
 .mrss-tab:hover{color:var(--dsw-alias-label-primary)}
@@ -2247,7 +2251,8 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-col{display:flex;flex-direction:column;min-height:0;min-width:0}
 .mrss-list{width:336px;flex:none;border-right:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
 .mrss-list[data-hidden="true"]{display:none}
-.mrss-list-head{position:relative;padding:7px 9px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;gap:7px}
+.mrss-list-head{position:relative;padding:0 9px;border-bottom:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;justify-content:center;gap:7px}
+.mrss-list-head[data-search="true"]{padding-bottom:8px}
 .mrss-list-head .mrss-input{height:28px}
 .mrss-list-head[data-loading="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--dsw-alias-brand-primary),transparent) no-repeat;background-size:38% 100%;animation:mrss-list-loading 1.1s ease-in-out infinite}
 @keyframes mrss-list-loading{0%{background-position:-40% 0}100%{background-position:140% 0}}
@@ -2285,7 +2290,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-sep{opacity:.5}
 .mrss-item-excerpt{margin-top:2px;font-size:13.5px;line-height:1.55;color:var(--dsw-alias-label-secondary);display:-webkit-box;-webkit-line-clamp:var(--mrss-preview-lines,2);-webkit-box-orient:vertical;overflow:hidden}
 .mrss-reader{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--dsw-alias-bg-base);position:relative}
-.mrss-reader-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);backdrop-filter:blur(6px);z-index:2}
+.mrss-reader-head{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);backdrop-filter:blur(6px);z-index:2}
 .mrss-reader-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;row-gap:6px;min-width:0;margin-left:auto}
 .mrss-progress{position:absolute;top:0;left:0;height:2px;background:var(--dsw-alias-brand-primary);transition:width .1s linear;z-index:3}
 .mrss-article-scroll{overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
@@ -2532,7 +2537,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-ai-entry:hover .mrss-icon{color:var(--dsw-alias-label-primary)}
 .mrss-ai-entry:disabled{opacity:.6;cursor:default}
 .mrss-digest-view{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base)}
-.mrss-digest-bar{flex:none;display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.mrss-digest-bar{flex:none;display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid var(--dsw-alias-border-l1)}
 .mrss-digest-title{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .mrss-whale{flex:none}
 .mrss-digest-actions{display:flex;align-items:center;gap:2px;margin-left:auto}
@@ -5472,6 +5477,10 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
         // A refresh under an already painted list; a cold list shows the
         // skeleton instead, so this bar never stands in for missing content.
         'data-loading': listInfo.loading && visibleEntries.length > 0 ? 'true' : undefined,
+        // The search field is the one thing that may grow this bar; the extra
+        // padding only exists in that state, so the rule below it does not sit
+        // flush against the input.
+        'data-search': searchOpen ? 'true' : undefined,
       },
         h('div', { className: 'mrss-list-bar' },
           h('button', {
