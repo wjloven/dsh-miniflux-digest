@@ -27,7 +27,7 @@ import path from 'node:path'
 import { readFile, stat as fsStat } from 'node:fs/promises'
 
 const execFileAsync = promisify(execFile)
-const VERSION = '1.9.2'
+const VERSION = '1.9.3'
 const PREFIX = '/rss-miniflux/api'
 // A player document we serve ourselves. YouTube needs the embedding request to
 // carry a Referer; an app shell can strip it from its own pages, but the policy

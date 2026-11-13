@@ -3744,6 +3744,14 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 
       const loadArticle = useCallback(async (id, fetchOriginal = false) => {
         if (!id) return null
+        // A different body always starts at the top. The scroll container
+        // outlives the article, so a remembered body (prefetched or already
+        // read this session) would otherwise inherit the old offset: React
+        // swaps the children, not the pane, and nothing resets scrollTop.
+        if (!fetchOriginal) {
+          PANEL_CACHE.articleScroll = 0
+          if (articleRef.current) articleRef.current.scrollTop = 0
+        }
         const seq = ++articleSeq.current
         const remembered = fetchOriginal ? null : recallArticle(id)
         if (remembered) {
