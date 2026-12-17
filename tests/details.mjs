@@ -130,9 +130,9 @@ async function run() {
       width: 1360, height: 880, deviceScaleFactor: 1, mobile: false,
     })
 
-    const evaluate = async (expression) => {
+    const evaluate = async (expression, options = {}) => {
       const result = await client.send('Runtime.evaluate', {
-        expression, returnByValue: true, awaitPromise: true,
+        expression, returnByValue: true, awaitPromise: true, ...options,
       })
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.text || 'evaluate failed')
       return result.result?.value
@@ -330,11 +330,74 @@ async function run() {
     )
     assert.ok(figure.height < figure.bodyWidth, 'the image is taller than the column')
 
+    // 5. A `<video>` inside the article body or inside an X/Twitter embed card
+    //    must fill the viewport cleanly when entering fullscreen, without keeping
+    //    the inline bleed offset (`translate: -50% 0`) or height cap.
+    const measureFullscreen = async (selector) => {
+      const box = await evaluate(`(() => {
+        const video = document.querySelector(${JSON.stringify(selector)})
+        video.scrollIntoView({ block: 'center', behavior: 'instant' })
+        video.onclick = () => video.requestFullscreen()
+        const rect = video.getBoundingClientRect()
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+      })()`)
+      await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 })
+      await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 })
+      return evaluate(`(async () => {
+        const video = document.querySelector(${JSON.stringify(selector)})
+        const until = performance.now() + 2000
+        while (document.fullscreenElement !== video && performance.now() < until) {
+          await new Promise((resolve) => setTimeout(resolve, 25))
+        }
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const rect = video.getBoundingClientRect()
+        const style = getComputedStyle(video)
+        const result = {
+          active: document.fullscreenElement === video,
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          translate: style.translate,
+          maxHeight: style.maxHeight,
+          borderRadius: style.borderTopLeftRadius,
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+        }
+        if (document.fullscreenElement) await document.exitFullscreen()
+        return result
+      })()`)
+    }
+
+    await evaluate(`(() => {
+      const body = document.querySelector('.mrss-article-body')
+      const holder = document.createElement('div')
+      holder.id = 'mrss-fullscreen-probe'
+      holder.innerHTML = '<video class="probe-body-video" width="320" height="180" playsinline></video><div class="mrss-tweet"><video class="mrss-tweet-video probe-tweet-video" width="320" height="180" playsinline></video></div>'
+      body.appendChild(holder)
+    })()`)
+    const bodyVideo = await measureFullscreen('.probe-body-video')
+    const tweetVideo = await measureFullscreen('.probe-tweet-video')
+    await evaluate(`document.getElementById('mrss-fullscreen-probe')?.remove()`)
+    const fullscreenVideo = { bodyVideo, tweetVideo }
+
+    for (const [label, probe] of [['bodyVideo', bodyVideo], ['tweetVideo', tweetVideo]]) {
+      assert.equal(probe.active, true, `${label} did not enter fullscreen`)
+      assert.equal(probe.left, 0, `${label} fullscreen is horizontally shifted (left=${probe.left})`)
+      assert.equal(probe.top, 0, `${label} fullscreen is vertically shifted (top=${probe.top})`)
+      assert.equal(probe.width, probe.vw, `${label} fullscreen width ${probe.width} != viewport ${probe.vw}`)
+      assert.equal(probe.height, probe.vh, `${label} fullscreen height ${probe.height} != viewport ${probe.vh}`)
+      assert.equal(probe.translate, 'none', `${label} fullscreen kept inline translate`)
+      assert.equal(probe.maxHeight, 'none', `${label} fullscreen kept inline maxHeight`)
+      assert.equal(probe.borderRadius, '0px', `${label} fullscreen kept borderRadius`)
+    }
+
     assert.deepEqual(client.problems, [], `page errors: ${client.problems.join(' | ')}`)
     console.log('[details] title:', JSON.stringify({ href: title.href, target: title.target, tooltip: title.tooltip }))
     console.log('[details] mark-all:', JSON.stringify({ during: markAll.during, goneMs: markAll.goneMs, after: markAll.after }))
     console.log('[details] embed:', JSON.stringify({ src: embed.src.slice(0, 48), referrerPolicy: embed.referrerPolicy }))
     console.log('[details] figure:', JSON.stringify(figure))
+    console.log('[details] fullscreen:', JSON.stringify(fullscreenVideo))
     client.close()
   } finally {
     cleanup()

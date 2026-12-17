@@ -2407,7 +2407,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 /* Media runs into the margins: the element stays centred on the padded column
    (relative offset + half-width translate) while its maximum width grows by the
    inline padding on both sides. Narrow images are never upscaled. */
-.mrss-article-body :is(img,video):not(figure *):not(.mrss-tweet-video):not(.mrss-embeds *){display:block;width:auto;height:auto;max-inline-size:calc(100% + 2*var(--mrss-pad-inline));position:relative;inset-inline-start:50%;translate:-50% 0;margin:1em 0;border-radius:8px}
+.mrss-article-body :is(img,video):not(figure *):not(.mrss-tweet-video):not(.mrss-embeds *):not(:fullscreen){display:block;width:auto;height:auto;max-inline-size:calc(100% + 2*var(--mrss-pad-inline));position:relative;inset-inline-start:50%;translate:-50% 0;margin:1em 0;border-radius:8px}
 .mrss-article-body img{background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent)}
 /* A body image stays invisible until its bitmap is complete (the box is already
    reserved from the width/height attributes), then fades in once. Progressive
@@ -2425,7 +2425,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 @keyframes mrss-img-sheen{to{transform:translateX(100%)}}
 /* Feed-native videos (X/Instagram embeds often arrive as <video>) get the same
    ceiling as tweet videos: keep the ratio, never fill the reading pane. */
-.mrss-article-body video{max-height:min(420px,60vh);background:#000}
+.mrss-article-body video:not(:fullscreen){max-height:min(420px,60vh);background:#000}
 .mrss-embeds{display:flex;flex-direction:column;gap:14px;margin:18px 0 20px}
 .mrss-embed{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2)}
 .mrss-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
@@ -2442,10 +2442,13 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 /* Tweet videos keep their own ratio but never take over the column: the
    height cap keeps vertical clips readable and no upscaling keeps small clips
    small; the block is centred either way. */
-.mrss-tweet-video{display:block;align-self:center;width:auto;height:auto;max-width:100%;max-height:min(420px,60vh);margin:0;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:#000}
+.mrss-tweet-video:not(:fullscreen){display:block;align-self:center;width:auto;height:auto;max-width:100%;max-height:min(420px,60vh);margin:0;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:#000}
 .mrss-tweet-text{margin:0;white-space:pre-wrap;line-height:1.75;font-size:.98em;color:var(--dsw-alias-label-primary)}
 .mrss-article-body figure{position:relative;inset-inline-start:50%;translate:-50% 0;width:max-content;max-inline-size:calc(100% + 2*var(--mrss-pad-inline));margin:1.2em 0}
-.mrss-article-body figure :is(img,video){position:static;inset:auto;translate:none;width:auto;height:auto;max-inline-size:100%;margin:0}
+.mrss-article-body figure :is(img,video):not(:fullscreen){position:static;inset:auto;translate:none;width:auto;height:auto;max-inline-size:100%;margin:0}
+/* Reset inline article/tweet centering and height caps when a video enters fullscreen. */
+.mrss-root video:fullscreen{position:fixed;inset:0;inset-inline:0;translate:none;transform:none;width:100%;height:100%;max-width:none;max-inline-size:none;max-height:none;margin:0;border:0;border-radius:0;background:#000;object-fit:contain}
+.mrss-root video:-webkit-full-screen{position:fixed;inset:0;inset-inline:0;translate:none;transform:none;width:100%;height:100%;max-width:none;max-inline-size:none;max-height:none;margin:0;border:0;border-radius:0;background:#000;object-fit:contain}
 /* A fetched original page keeps the img width/height attributes. Without
    height:auto the width attribute is clamped by the column while the height
    attribute stands, and 9to5Google's 1440x810 hero became 655x810 — the picture
