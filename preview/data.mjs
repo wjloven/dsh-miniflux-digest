@@ -13,23 +13,23 @@ const C = { articles: 4, arts: 2, community: 5, video: 6 }
  */
 const feeds = [
   // Articles (8)
-  { id: 1, title: '北岸周刊', categoryId: C.articles, unread: 12 },
+  { id: 1, title: 'Northshore Weekly', categoryId: C.articles, unread: 12 },
   { id: 2, title: 'Orbit Review', categoryId: C.articles, unread: 3 },
-  { id: 3, title: '慢速互联网', categoryId: C.articles, unread: 4 },
+  { id: 3, title: 'Slow Web Journal', categoryId: C.articles, unread: 4 },
   { id: 4, title: 'Kernel Notes', categoryId: C.articles, unread: 2 },
   { id: 5, title: 'Aperture Weekly', categoryId: C.articles, unread: 1 },
   { id: 6, title: 'The Long Read', categoryId: C.articles, unread: 19 },
-  { id: 7, title: '字里行间', categoryId: C.articles, unread: 7 },
+  { id: 7, title: 'Between the Lines', categoryId: C.articles, unread: 7 },
   { id: 8, title: 'Paper & Pixel', categoryId: C.articles, unread: 0 },
   // Arts (4)
   { id: 9, title: 'Studio Field', categoryId: C.arts, unread: 9 },
-  { id: 10, title: '铅字与墨', categoryId: C.arts, unread: 3 },
+  { id: 10, title: 'Lead & Ink', categoryId: C.arts, unread: 3 },
   { id: 11, title: 'Frame Studio', categoryId: C.arts, unread: 1 },
   { id: 12, title: 'Colophon', categoryId: C.arts, unread: 5 },
   // Community (4)
-  { id: 13, title: '街角通讯', categoryId: C.community, unread: 4 },
+  { id: 13, title: 'Corner Dispatch', categoryId: C.community, unread: 4 },
   { id: 14, title: 'Signal Chain', categoryId: C.community, unread: 2 },
-  { id: 15, title: '小院电台', categoryId: C.community, unread: 1 },
+  { id: 15, title: 'Courtyard Radio', categoryId: C.community, unread: 1 },
   { id: 16, title: 'The Commons', categoryId: C.community, unread: 24 },
   // Video (4)
   { id: 17, title: 'Buffer Notes', categoryId: C.video, unread: 4 },
@@ -74,67 +74,67 @@ export const catalog = feeds.map((feed) => ({
 const MINUTE = 60_000
 
 const TITLES = [
-  '慢读实验：我把未读变成了三个入口',
-  'Pixel 10 的 Tensor G5 跑分泄露，能效比仍是短板',
+  'Slow Reading: Turning Unread Feeds into Three Clear Entry Points',
+  'Silicon Benchmarks vs. Real-World Battery Life in Modern Laptops',
   'The iPad Pro Is a Computer, Just Not the One You Want',
-  '技术周刊（第 330 期）：把复杂留给自己',
+  'Dispatch 330: Keeping Complexity Out of Sight',
   'Aggregation Theory in the Age of Agents',
-  '谁在买下 AI 应用层',
-  '用 Claude 写了一个月的代码，我改掉了这些习惯',
+  'Who Is Actually Buying the AI Application Layer',
+  'Thirty Days Pair-Programming with Agents: What Changed',
   'The quiet joy of a well-made list',
-  '这些新锐设计师把字体做成了主角',
-  '字体的呼吸：中文排版里的行距与字距',
-  '台北街头的招牌美学，正在消失吗',
-  '一位陶艺家的 40 年：把泥土烧成时间',
-  'AI 时代，我们还怎么写作',
-  '信息过载的另一个解法：少订阅，慢阅读',
-  '我为什么不再追热点',
-  '本周事实核查：三张被误读的图表',
+  'Independent Type Designers Putting Variable Fonts Front and Center',
+  'Breathing Room: Line Height and Optical Rhythm in Longform Web Text',
+  'Hand-Painted Street Signs and the Typography of Everyday Cities',
+  'Forty Years at the Kiln: Shaping Clay Without Hurry',
+  'What Remains Worth Writing When Summaries Are Free',
+  'Less Overload: Fewer Feeds, Slower Reading',
+  'Why I Stopped Chasing Every Daily Trend',
+  'Fact-Check: Three Charts Read Backwards',
   'What I learned shipping an AI product to 10k users',
-  '设计工具的新一轮竞赛',
+  'A New Round of Competition in Browser-Based Design Tools',
   'The Case Against Optimization',
-  '为什么东南亚的创作者在搬到 YouTube 之外',
+  'Why Creators Across Southeast Asia Are Moving Beyond YouTube',
   'A small town newspaper went digital and survived',
-  '关于睡眠的七个常见误解',
-  '把博客从 WordPress 搬到 Astro 之后',
+  'Seven Common Myths About Sleep Architecture',
+  'Moving a Decade-Old Blog from WordPress to Astro',
   'The messy middle of building a design system',
-  '一本书的封面是怎么被做出来的',
-  '为什么我们总在高估短期、低估长期',
+  'How a Book Cover Actually Gets Made',
+  'Why We Overestimate the Short Term and Underestimate the Long',
   'Notes on writing every day for a year',
-  '手冲咖啡的水温，到底重要吗',
+  'Does Pour-Over Water Temperature Really Matter That Much?',
   'A field guide to slow software',
-  '这周我关掉了 12 个通知',
-  '城市里的第三空间正在消失',
+  'I Turned Off Twelve Notification Channels This Week',
+  'Why Third Places Are Quietly Disappearing from Cities',
   'How to read a chart that disagrees with you',
-  '从报纸到 newsletter：一份内容产品的十年',
+  'Ten Years of Publishing from Print to Newsletter',
   'The economics of a one-person newsletter',
-  '为什么好的排版让人愿意读完',
-  '用 40 个源替代 400 个源之后',
+  'Why Careful Typography Makes People Finish Reading',
+  'What Happened After I Cut 400 Feeds Down to 40',
   'A visit to the last type foundry in town',
-  '播客做到第 200 期，我学到了什么',
-  '把阅读器做成自己的工作台',
+  '200 Episodes: Lessons from Running a Small Podcast',
+  'Turning a Feed Reader into a Quiet Workbench',
   'The art of leaving things out',
 ]
 
 const EXCERPTS = [
-  '真正难的不是把 RSS 拉下来，而是如何在不打扰用户的前提下，让未读变成一个可以执行的清单。',
-  '这一代芯片把重心放在 NPU 上，但日常使用的续航并没有明显改善。',
+  'The hard part is never pulling RSS feeds down; it is turning unread items into an actionable list without interrupting the reader.',
+  'Newer chips put most of their gains into neural accelerators, yet everyday battery endurance barely moved.',
   'Apple keeps insisting the iPad is a computer. The hardware agrees; the software still disagrees.',
-  '本期聊了播客、字体、以及为什么我又换回了 RSS 阅读器。',
+  'This issue covers podcasts, desktop typography, and why I came back to a dedicated RSS reader.',
   'The internet is being reorganized around agents, and the companies that own the demand will own the supply.',
-  '一份关于 AI 应用层并购的清单，附带我们听到的估值口径。',
-  '模型写代码越来越像实习生：能跑通，但需要你指出它没想清楚的地方。',
+  'A closer look at recent acquisitions across the AI application layer, along with the valuation multiples people are actually paying.',
+  'Coding models increasingly work like sharp interns: fast to get something running, still needing review on edge cases.',
   'A list is a form of care: it tells the reader what you decided to leave out.',
-  '一组来自伦敦的新锐工作室，把可变字体做成了会呼吸的封面。',
-  '中文排版最容易被忽略的是标点挤压和行首行尾的避头尾规则。',
-  '招牌是城市最直接的字体样本，也是最先被标准化抹平的东西。',
-  '在景德镇的一个小院子里，他做了四十年同样的器型。',
-  '写作的门槛从来不是工具，而是你有没有值得说的东西。',
-  '把订阅从 400 个砍到 40 个之后，我的阅读时间反而变多了。',
-  '热点是别人的节奏，慢下来才有自己的判断。',
-  '同一份数据，在三个平台被读出了三种结论。我们回到原始表格。',
+  'A handful of small studios are treating variable fonts as living book covers rather than static labels.',
+  'Good editorial typography comes down to restraint: clean margins, steady rhythm, and zero visual noise.',
+  'Shopfront signage is the most direct typographic archive a city has—and the first thing erased by standardization.',
+  'In a quiet courtyard studio, he spent forty years refining the exact same ceramic silhouette.',
+  'The barrier to writing has never been the editor; it is having something concrete worth saying.',
+  'After trimming 400 subscriptions down to 40, my actual reading time went up.',
+  'Trending topics move on someone else’s clock; slowing down is how you form your own judgment.',
+  'The same dataset produced three opposing headlines across three platforms. Here is what the raw table shows.',
   'A year of building in public, with the numbers we usually hide.',
-  '本周值得关注的 9 个设计工具更新。',
+  'Nine thoughtful updates in independent design tools worth trying this week.',
   'Why doing less, deliberately, is the only sustainable advantage left.',
   'Creator economies outside the US are growing faster than the platforms are ready for.',
 ]
@@ -150,11 +150,11 @@ for (const feed of catalog) {
       id: seed,
       title: TITLES[(seed + index) % TITLES.length],
       url: `https://example.com/${seed}`,
-      author: index % 5 === 0 ? '编辑部' : '',
+      author: index % 5 === 0 ? 'Editorial Desk' : '',
       publishedAt: new Date(Date.now() - (12 + index * 37 + (seed % 11) * 13) * MINUTE).toISOString(),
       readingMinutes: 2 + ((seed + index) % 9),
       starred: index % 6 === 2,
-        status: unread ? 'unread' : 'read',
+      status: unread ? 'unread' : 'read',
       cover: index % 3 === 0 ? `/mock-cover.svg?i=${seed % 12}` : '',
       feedId: feed.id,
       feedTitle: feed.title,
@@ -172,9 +172,9 @@ for (const feed of catalog) {
 const X_VIDEO = 'https://x.com/example/status/1234567890123456789'
 const EMBED_SAMPLES = [
   ['https://www.youtube.com/watch?v=aqz-KE-bpKQ', 'Big Buck Bunny · Blender (YouTube)'],
-  ['https://www.bilibili.com/video/BV1GJ411x7h7', 'Bilibili 示例视频'],
-  ['https://x.com/jack/status/20', 'jack on X（纯文本）'],
-  [X_VIDEO, 'X 视频示例'],
+  ['https://www.bilibili.com/video/BV1GJ411x7h7', 'Bilibili Sample Video'],
+  ['https://x.com/jack/status/20', 'jack on X (Text Post)'],
+  [X_VIDEO, 'X Video Sample'],
 ]
 entries
   .filter((entry) => entry.feedId === 17)
@@ -193,31 +193,31 @@ export function article(id, origin = '') {
   // the preview exercises the Host pipeline rather than a hand-made payload.
   const body = `
     <p>${item.excerpt}</p>
-    <p>这一段带一个<a href="https://example.com/notes">外部链接</a>，以及一个指向<a href="#h2">第二节</a>的内部跳转。</p>
+    <p>This paragraph includes an <a href="https://example.com/notes">external reference</a> and an internal jump down to <a href="#h2">Section Two</a>.</p>
     <figure>
-      <img src="${base}/mock-photo.svg" alt="山间的雾" width="1440" height="900">
-      <figcaption>山间的雾，示意图（preview 本地生成）。</figcaption>
+      <img src="${base}/mock-photo.svg" alt="Mountain mist at dawn" width="1440" height="900">
+      <figcaption>Morning mist over the ridge — sample illustration generated locally.</figcaption>
     </figure>
-    <p><img src="${base}/mock-photo.svg" alt="雾中的山脊" width="1200" height="675"></p>
-    <h2 id="h1">一、问题从哪里开始</h2>
-    <p>把这件事拆开看，其实只有三步：先承认信息已经过载，再承认自己不可能全部读完<sup id="fnref1"><a href="#fn1">1</a></sup>，最后设计一个能在十分钟内完成的阅读路径。</p>
-    <p>这三步听起来简单，但每一步都会遇到阻力。比如第二步——承认读不完——很多人会用「稍后读」来回避，结果稍后读变成了永久未读。</p>
-    <p>真正起作用的不是工具，而是判断标准<sup><a href="#fn2">2</a></sup>。</p>
+    <p><img src="${base}/mock-photo.svg" alt="Ridge line in fog" width="1200" height="675"></p>
+    <h2 id="h1">1. Where the problem starts</h2>
+    <p>Broken down honestly, there are only three steps: admit information is overloaded, accept you cannot read everything<sup id="fnref1"><a href="#fn1">1</a></sup>, and design a reading path you can finish in ten minutes.</p>
+    <p>Each step sounds simple until you try it. For step two—accepting you will skip things—most people hide behind “Read Later,” which quietly turns into “Never Read.”</p>
+    <p>What actually works is not another tool, but a clear filter before you click<sup><a href="#fn2">2</a></sup>.</p>
     <pre class="language-js"><code>const feeds = await miniflux.feeds()
 const unread = feeds.reduce((sum, feed) =&gt; sum + feed.unread, 0)
 console.log(unread)</code></pre>
-    <h2 id="h2">二、我把未读变成了什么</h2>
-    <p>我把它变成了三个入口：一个按分类生成的简报、一个只放未读的列表、一个可以随时展开的订阅源树。</p>
-    <ul><li>简报负责回答「最近发生了什么」。</li><li>列表负责回答「哪一篇值得现在读」。</li><li>订阅源树负责回答「这个分类里到底有哪些源」。</li></ul>
-    <h3>关于分类的取舍</h3>
-    <p>分类不需要很多，四到六个刚好。太多会让左侧栏变成一棵需要打理的树。</p>
-    <h2 id="h3">三、结果</h2>
-    <p>一周之后，我每天花在阅读器里的时间从 40 分钟降到 15 分钟，但记住的东西变多了。原因大概是：读之前就知道为什么读。</p>
-    <blockquote>工具的价值不在于它能装下多少内容，而在于它敢不敢替你丢掉一些。</blockquote>
+    <h2 id="h2">2. Three entry points for unread feeds</h2>
+    <p>Instead of one endless river, split the inbox into three calm views: a category digest, a focused unread list, and an expandable feed tree.</p>
+    <ul><li>The digest answers “What happened across these sources?”</li><li>The list answers “Which piece deserves ten minutes right now?”</li><li>The feed tree answers “Which publications live in this topic?”</li></ul>
+    <h3>Keeping categories lean</h3>
+    <p>Four to six categories is usually the sweet spot. Anything deeper turns the sidebar into a tree that needs maintenance.</p>
+    <h2 id="h3">3. The result</h2>
+    <p>After a week, daily time spent inside the reader dropped from 40 minutes to 15, while retention went up—mostly because every click started with intent.</p>
+    <blockquote>A reader’s value is not how much it can store, but how gracefully it lets you leave things unread.</blockquote>
     <hr>
     <ol>
-      <li id="fn1">第一条脚注：信息过载的统计口径见作者的年度回顾。<a href="#fnref1">↩</a></li>
-      <li id="fn2">第二条脚注：这里的「判断标准」指读之前能说出为什么读。<a href="#fn1">↩</a></li>
+      <li id="fn1">First footnote: overload metrics are taken from the author’s annual reading review.<a href="#fnref1">↩</a></li>
+      <li id="fn2">Second footnote: “clear filter” means knowing why you are opening an article before reading it.<a href="#fn1">↩</a></li>
     </ol>
   `
   const baseUrl = item.url || `${base}/`
