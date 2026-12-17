@@ -438,62 +438,111 @@ window.__ModuleLoader__.load({
      *
      * The desktop window runs on `dsh-app://app`, which cannot produce a
      * Referer — YouTube then answers "error 153". The Host serves the same page
-     * from a loopback http origin, which can. Resolved once per session.
+     * from a loopback http origin, which can.
+     *
+     * Two rules keep that from being a race: the frame is not created until the
+     * origin is known (a frame painted on the shell origin has already answered
+     * 153 by the time it gets swapped), and a failed lookup is never
+     * remembered (remembering the empty answer turned one unlucky start into
+     * minutes of 153 on every video).
      */
-    const PLAYER_ORIGIN_KEY = 'rss-miniflux:player-origin:v2'
+    const PLAYER_ORIGIN_KEY = 'rss-miniflux:player-origin:v3'
     // The loopback port changes whenever the Host half restarts, so a cached
-    // origin has to expire: otherwise a reloaded plugin leaves a dead player in
-    // an already-open tab.
+    // origin has to expire — and it is probed before it is trusted.
     const PLAYER_ORIGIN_TTL = 5 * 60_000
+    const PLAYER_ORIGIN_TRIES = 3
     let playerOriginCache = null
+    let playerOriginPending = null
 
-    function playerOrigin() {
-      const now = Date.now()
-      if (playerOriginCache && now - playerOriginCache.at < PLAYER_ORIGIN_TTL) {
-        return Promise.resolve(playerOriginCache.value)
-      }
+    /** Only an http(s) document can hand YouTube the Referer it requires. */
+    function pageCanRefer() {
       try {
-        const raw = sessionStorage.getItem(PLAYER_ORIGIN_KEY)
-        if (raw) {
-          const parsed = JSON.parse(raw)
-          if (parsed && now - Number(parsed.at) < PLAYER_ORIGIN_TTL) {
-            playerOriginCache = { value: String(parsed.origin || ''), at: Number(parsed.at) }
-            return Promise.resolve(playerOriginCache.value)
-          }
-        }
+        return /^https?:$/.test(window.location.protocol)
       } catch {
-        // private mode: ask once per page
+        return true
       }
-      return callApi('/player-origin')
-        .then((result) => {
-          const origin = result.ok && typeof result.data?.origin === 'string' ? result.data.origin : ''
-          playerOriginCache = { value: origin, at: Date.now() }
-          try {
-            sessionStorage.setItem(PLAYER_ORIGIN_KEY, JSON.stringify({ origin, at: playerOriginCache.at }))
-          } catch { /* ignore */ }
-          return origin
-        })
-        .catch(() => '')
+    }
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    /** A cached loopback origin can outlive the port it names: probe before use. */
+    function playerOriginAlive(origin, videoId) {
+      const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+        ? AbortSignal.timeout(2500)
+        : undefined
+      return fetch(`${origin}/player?id=${encodeURIComponent(videoId)}`, {
+        // Opaque is fine: a refused connection rejects, any answer does not.
+        mode: 'no-cors',
+        cache: 'no-store',
+        signal,
+      }).then(() => true, () => false)
+    }
+
+    function storedOrigin() {
+      try {
+        const parsed = JSON.parse(sessionStorage.getItem(PLAYER_ORIGIN_KEY) || 'null')
+        const origin = String(parsed?.origin || '')
+        const at = Number(parsed?.at) || 0
+        return origin && Date.now() - at < PLAYER_ORIGIN_TTL ? { origin, at } : null
+      } catch {
+        return null
+      }
+    }
+
+    /** Resolve the loopback player origin, once per session. */
+    function playerOrigin(videoId) {
+      if (playerOriginPending) return playerOriginPending
+      const cached = playerOriginCache || storedOrigin()
+      if (cached) {
+        playerOriginCache = cached
+        return Promise.resolve(cached.origin)
+      }
+      playerOriginPending = (async () => {
+        try {
+          for (let attempt = 0; attempt < PLAYER_ORIGIN_TRIES; attempt += 1) {
+            const result = await callApi('/player-origin')
+            const origin = result.ok && typeof result.data?.origin === 'string' ? result.data.origin.trim() : ''
+            // A dead port answers nothing: treat it as a failed attempt and ask
+            // again instead of handing it to the player.
+            if (origin && await playerOriginAlive(origin, videoId)) {
+              playerOriginCache = { origin, at: Date.now() }
+              try { sessionStorage.setItem(PLAYER_ORIGIN_KEY, JSON.stringify(playerOriginCache)) } catch { /* private mode */ }
+              return origin
+            }
+            if (attempt + 1 < PLAYER_ORIGIN_TRIES) await sleep(180 * (attempt + 1))
+          }
+          playerOriginCache = null
+          try { sessionStorage.removeItem(PLAYER_ORIGIN_KEY) } catch { /* ignore */ }
+          return ''
+        } finally {
+          playerOriginPending = null
+        }
+      })()
+      return playerOriginPending
     }
 
     function ArticleEmbed({ embed, t }) {
       const src = embedSource(embed)
-      const [playerSrc, setPlayerSrc] = useState(src)
+      // On the shell origin (`dsh-app://app`, `file:`) no frame can send the
+      // Referer YouTube requires, so the player is only created once the
+      // loopback origin is known. Painting a frame first and swapping it later
+      // is what left tabs stuck on "error 153" whenever the swap lost.
+      const needsHostOrigin = embed?.provider === 'youtube' && src !== '' && !pageCanRefer()
+      const [hostOrigin, setHostOrigin] = useState(needsHostOrigin ? null : '')
+      const [attempt, setAttempt] = useState(0)
       const frameRef = useRef(null)
       // The player document reports whether it can send a Referer. Recorded for
       // diagnosis only — it never decides whether the player is shown.
       const [referer, setReferer] = useState(null)
       const [diag, setDiag] = useState('')
       useEffect(() => {
-        if (!src || embed.provider !== 'youtube') return undefined
+        if (!needsHostOrigin) return undefined
         let alive = true
-        playerOrigin().then((origin) => {
-          // The local http origin is what lets the player send a Referer; the
-          // relative fallback keeps the embed working if it is unavailable.
-          if (alive && origin) setPlayerSrc(`${origin}/player?id=${encodeURIComponent(embed.id)}`)
+        playerOrigin(embed.id).then((origin) => {
+          if (alive) setHostOrigin(origin)
         })
         return () => { alive = false }
-      }, [src, embed.provider, embed.id])
+      }, [needsHostOrigin, embed.id, attempt])
       useEffect(() => {
         if (!src || embed.provider !== 'youtube') return undefined
         const onMessage = (event) => {
@@ -508,6 +557,33 @@ window.__ModuleLoader__.load({
         return () => window.removeEventListener('message', onMessage)
       }, [src, embed.provider])
       if (!src) return null
+      // The loopback origin is not known yet: hold the space, never a frame.
+      if (needsHostOrigin && hostOrigin === null) {
+        return h('div', {
+          className: 'mrss-embed mrss-embed--pending',
+          'data-provider': embed.provider,
+          'aria-busy': 'true',
+        }, h('span', { className: 'mrss-spinner', 'aria-hidden': 'true' }))
+      }
+      // No local player host: a frame here could only reach YouTube without a
+      // Referer, so offer the way out instead of a black error page.
+      if (needsHostOrigin && hostOrigin === '') {
+        return h('div', {
+          className: 'mrss-embed mrss-embed--blocked',
+          'data-provider': embed.provider,
+        }, h('div', { className: 'mrss-embed-card' },
+          h('p', { className: 'mrss-embed-card-title' }, t('embed.unavailable')),
+          h('div', { className: 'mrss-embed-card-actions' },
+            h('button', {
+              className: 'mrss-btn',
+              type: 'button',
+              onClick: () => { setHostOrigin(null); setAttempt((value) => value + 1) },
+            }, t('embed.retry')),
+            articleEmbedNote(embed, t))))
+      }
+      const playerSrc = needsHostOrigin
+        ? `${hostOrigin}/player?id=${encodeURIComponent(embed.id)}`
+        : src
       const title = embed.provider === 'youtube' ? 'YouTube video' : 'Bilibili video'
       return h('div', {
         className: 'mrss-embed',
@@ -1373,6 +1449,8 @@ window.__ModuleLoader__.load({
       'reader.original': 'Open in browser',
       'embed.external': 'If the player does not start, open the video in your browser.',
       'embed.openExternal': 'Open in browser',
+      'embed.unavailable': 'The local player did not start, so YouTube would refuse the embed here.',
+      'embed.retry': 'Try again',
       'reader.close': 'Close article',
       'reader.readability': 'Readability',
       'reader.fullView': 'Full view',
@@ -1726,6 +1804,8 @@ window.__ModuleLoader__.load({
       "reader.original": "在浏览器中打开",
       "embed.external": "播放器没起来的话，点这里在浏览器中打开。",
       "embed.openExternal": "在浏览器中打开",
+      "embed.unavailable": "本机播放器没启动，这里的嵌入会被 YouTube 直接拒绝。",
+      "embed.retry": "重试",
       "reader.close": "关闭文章",
       "reader.readability": "正文提取",
       "reader.fullView": "无干扰阅读",
@@ -1940,7 +2020,10 @@ window.__ModuleLoader__.load({
             throw new Error('请选择工作区')
           }
           const id = sessionId || await active.sessions.create({ workspaceId })
-          const reference = active.sessions.retain(id, { source: 'rss-miniflux' })
+          // Conversation assembly (and live streaming) only runs while this
+          // reference retains the conversation facet; without it the embedded
+          // native chat shows an empty or stale transcript.
+          const reference = active.sessions.retain(id, { source: 'rss-miniflux', facets: { conversation: true } })
           try {
             const source = active.uiSession.bindingSource(reference)
             if (typeof source.value.props.inputActions?.setDraft !== 'function') {
@@ -2181,10 +2264,9 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------------
 
     const CSS = `
-.mrss-root{--mrss-chrome-h:52px;--mrss-foot-h:56px;display:flex;height:100%;min-height:0;flex:1;align-self:stretch;box-sizing:border-box;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.5;overflow:hidden;position:relative}
+.mrss-root{--mrss-chrome-h:52px;--mrss-foot-h:56px;--mrss-canvas:#ececea;--mrss-card-bg:#ffffff;--mrss-active-bg:#ffffff;--mrss-card-border:rgba(0,0,0,.07);--mrss-divider:rgba(0,0,0,.07);--mrss-card-shadow:0 1px 3px rgba(0,0,0,.04),0 8px 24px -6px rgba(0,0,0,.08);--mrss-item-shadow:0 1px 2px rgba(0,0,0,.05),0 0 0 1px rgba(0,0,0,.055);display:flex;height:100%;min-height:0;flex:1;align-self:stretch;box-sizing:border-box;background:var(--mrss-canvas);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.5;overflow:hidden;position:relative}
 /* One chrome row across the three columns: every header carries the same
-   height, so the three top rules land on one line, and the two bottom bars
-   carry the same height so their top rules agree as well. */
+   height, and the two bottom bars carry the same height as well. */
 .mrss-side-head,.mrss-list-head,.mrss-reader-head,.mrss-digest-bar{min-height:var(--mrss-chrome-h)}
 /* The host does not ship a global border-box reset (its own components opt in
    per subtree), so the panel carries its own. Without it the search field and
@@ -2194,9 +2276,9 @@ window.__ModuleLoader__.load({
    sidebar toggle over the leading edge of the panel. Reserve the titlebar
    strip so the panel's own header row starts below those buttons. */
 html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(--dsh-frame-top-clearance,48px)}
-.mrss-side{width:256px;flex:none;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);container-type:inline-size}
+.mrss-side{width:256px;flex:none;display:flex;flex-direction:column;min-height:0;background:transparent;container-type:inline-size}
 .mrss-side[data-collapsed="true"]{display:none}
-.mrss-side-head{padding:0 8px 0 11px;display:flex;align-items:center;gap:1px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.mrss-side-head{padding:0 8px 0 11px;display:flex;align-items:center;gap:1px;border-bottom:1px solid transparent}
 .mrss-brand{display:flex;align-items:center;gap:7px;min-width:0;flex:1;padding-right:4px}
 .mrss-brand .mrss-icon{opacity:.85}
 .mrss-brand-text{display:flex;flex-direction:column;gap:0;min-width:0}
@@ -2219,9 +2301,10 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-sidefeed[data-active="true"] .mrss-count{color:inherit}
 .mrss-dot{width:6px;height:6px;border-radius:999px;background:var(--dsw-alias-brand-primary);flex:none}
 .mrss-feedline{display:flex;align-items:center;padding-right:2px}
-.mrss-sidefeed{display:flex;align-items:center;gap:8px;flex:1;min-width:0;height:28px;padding:0 6px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.mrss-sidefeed{display:flex;align-items:center;gap:8px;flex:1;min-width:0;height:29px;padding:0 7px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
 .mrss-sidefeed:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent)}
-.mrss-sidefeed[data-active="true"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent);color:var(--dsw-alias-brand-primary);font-weight:600}
+.mrss-sidefeed[data-active="true"]{background:var(--mrss-active-bg);color:var(--dsw-alias-label-primary);font-weight:600;box-shadow:var(--mrss-item-shadow)}
+.mrss-root[data-mrss-accent] .mrss-sidefeed[data-active="true"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 13%,transparent);color:var(--dsw-alias-brand-primary);box-shadow:none}
 .mrss-sidefeed .mrss-count{min-width:24px;font-size:11px}
 .mrss-sidefeed .mrss-favicon{width:15px;height:15px;padding:0}
 .mrss-feeds-empty{padding:4px 8px 6px 6px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
@@ -2230,7 +2313,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-feedtitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mrss-warn-flag{display:inline-flex;align-items:center;flex:none;color:var(--dsw-alias-state-warn-primary)}
 .mrss-warn-flag svg{display:block}
-.mrss-side-foot{height:var(--mrss-foot-h);padding:0 8px;border-top:1px solid var(--dsw-alias-border-l1);display:flex;align-items:center;gap:2px;margin-top:auto;background:var(--dsw-alias-bg-layer-1)}
+.mrss-side-foot{height:var(--mrss-foot-h);padding:0 8px;display:flex;align-items:center;gap:2px;margin-top:auto;background:transparent}
 .mrss-switch-account{display:flex;align-items:center;gap:9px;flex:1;min-width:0;padding:6px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left}
 .mrss-switch-account:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
 .mrss-avatar{width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground);font-size:12px;font-weight:600;text-transform:uppercase}
@@ -2239,19 +2322,21 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-account-server{font-size:11px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mrss-account-chevron{width:14px;height:14px;opacity:.4;flex:none}
 .mrss-switch-account:hover .mrss-account-chevron{opacity:.7}
-.mrss-tabs{height:var(--mrss-foot-h);padding:0 8px;display:flex;align-items:center;justify-content:center;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
-.mrss-tabs>div{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1)}
+.mrss-tabs{height:var(--mrss-foot-h);padding:0 8px;display:flex;align-items:center;justify-content:center;background:transparent}
+.mrss-tabs>div{display:flex;gap:2px;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
 .mrss-tab{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;padding:4px 12px;border-radius:999px;cursor:pointer}
 .mrss-tab:hover{color:var(--dsw-alias-label-primary)}
-.mrss-tab[data-active="true"]{background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground)}
+.mrss-tab[data-active="true"]{background:var(--mrss-active-bg);color:var(--dsw-alias-label-primary);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.mrss-root[data-mrss-accent] .mrss-tab[data-active="true"]{background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground);box-shadow:none}
 .mrss-main{flex:1;display:flex;min-width:0;min-height:0}
 .mrss-resizer{width:5px;flex:none;cursor:col-resize;position:relative;z-index:3;touch-action:none}
-.mrss-resizer::after{content:"";position:absolute;top:0;bottom:0;left:2px;width:1px;background:var(--dsw-alias-border-l1)}
-.mrss-resizer:hover::after{background:var(--dsw-alias-brand-primary)}
+.mrss-resizer::after{content:"";position:absolute;top:0;bottom:0;left:2px;width:1px;background:var(--mrss-divider);opacity:.75;transition:opacity .12s ease,background .12s ease}
+.mrss-resizer--reader::after{opacity:0}
+.mrss-resizer:hover::after{opacity:1;background:var(--dsw-alias-brand-primary)}
 .mrss-col{display:flex;flex-direction:column;min-height:0;min-width:0}
-.mrss-list{width:336px;flex:none;border-right:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
+.mrss-list{width:336px;flex:none;background:transparent}
 .mrss-list[data-hidden="true"]{display:none}
-.mrss-list-head{position:relative;padding:0 9px;border-bottom:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;justify-content:center;gap:7px}
+.mrss-list-head{position:relative;padding:0 9px;border-bottom:1px solid transparent;display:flex;flex-direction:column;justify-content:center;gap:7px}
 .mrss-list-head[data-search="true"]{padding-bottom:8px}
 .mrss-list-head .mrss-input{height:28px}
 .mrss-list-head[data-loading="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--dsw-alias-brand-primary),transparent) no-repeat;background-size:38% 100%;animation:mrss-list-loading 1.1s ease-in-out infinite}
@@ -2273,14 +2358,17 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-list .mrss-scroll[data-anim="true"]{animation:mrss-list-in .16s ease-out both}
 @keyframes mrss-list-in{from{opacity:0}to{opacity:1}}
 .mrss-side .mrss-scroll[data-anim="true"] .mrss-feedline{animation:mrss-list-in .16s ease-out both}
-.mrss-item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--dsw-alias-border-l1);background:transparent;color:inherit;font:inherit;padding:8px 12px 10px;cursor:pointer;position:relative}
-.mrss-item:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent)}
-.mrss-item[data-active="true"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent)}
+.mrss-list .mrss-scroll{padding:4px 8px 12px}
+.mrss-item{display:block;width:100%;text-align:left;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;padding:10px 12px 11px;cursor:pointer;position:relative;transition:background .12s ease}
+.mrss-item::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:1px;background:var(--mrss-divider);pointer-events:none}
+.mrss-item:last-of-type::after,.mrss-item:hover::after,.mrss-item[data-active="true"]::after,.mrss-item:has(+ .mrss-item:hover)::after,.mrss-item:has(+ .mrss-item[data-active="true"])::after{opacity:0}
+.mrss-item:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 4.5%,transparent)}
+.mrss-item[data-active="true"]{background:var(--mrss-active-bg);box-shadow:var(--mrss-item-shadow)}
 .mrss-item[data-unread="true"] .mrss-item-title{font-weight:600}
 .mrss-item-title{font-size:15.5px;font-weight:600;line-height:1.5;margin:2px 0 4px;display:-webkit-box;-webkit-line-clamp:var(--mrss-title-lines,2);-webkit-box-orient:vertical;overflow:hidden}
 .mrss-item[data-read="true"][data-dim="true"] .mrss-item-title{opacity:.6;font-weight:500}
 .mrss-item[data-read="true"][data-dim="true"] .mrss-item-excerpt{opacity:.55}
-.mrss-item-cover{width:100%;display:block;object-fit:cover;border-radius:8px;background:var(--dsw-alias-bg-layer-2);margin:4px 0 2px}
+.mrss-item-cover{width:100%;display:block;object-fit:cover;border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent);margin:4px 0 2px}
 .mrss-item-cover[data-size="small"]{height:64px}
 .mrss-item-cover[data-size="large"]{height:148px}
 .mrss-item-sub{font-size:11.5px;color:var(--dsw-alias-label-secondary);display:flex;gap:6px;align-items:center;min-width:0;white-space:nowrap}
@@ -2289,8 +2377,12 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-item-readtime{font-size:11px;color:var(--dsw-alias-label-secondary);margin-top:1px}
 .mrss-sep{opacity:.5}
 .mrss-item-excerpt{margin-top:2px;font-size:13.5px;line-height:1.55;color:var(--dsw-alias-label-secondary);display:-webkit-box;-webkit-line-clamp:var(--mrss-preview-lines,2);-webkit-box-orient:vertical;overflow:hidden}
-.mrss-reader{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--dsw-alias-bg-base);position:relative}
-.mrss-reader-head{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);backdrop-filter:blur(6px);z-index:2}
+/* The article column floats as one card over the quiet canvas. The empty
+   column stays on the canvas so the card only appears once there is a read. */
+.mrss-reader{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;margin:10px 10px 10px 4px;border:1px solid var(--mrss-card-border);border-radius:16px;background:var(--mrss-card-bg);box-shadow:var(--mrss-card-shadow);position:relative;overflow:hidden}
+.mrss-reader[data-empty="true"]{background:transparent;border-color:transparent;box-shadow:none}
+.mrss-reader[data-full="true"]{margin:10px}
+.mrss-reader-head{display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid transparent;background:transparent;z-index:2}
 .mrss-reader-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;row-gap:6px;min-width:0;margin-left:auto}
 .mrss-article-scroll{overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
 .mrss-article{--mrss-pad-inline:32px;--mrss-reading-color:var(--dsw-alias-label-primary);--mrss-muted:var(--dsw-alias-label-secondary);max-width:var(--mrss-reading-width,65ch);margin:0 auto;padding:26px var(--mrss-pad-inline) 96px;font-size:var(--mrss-reading-size,16px);line-height:var(--mrss-reading-line-height,1.75);font-family:var(--mrss-reading-font,inherit);text-align:var(--mrss-reading-align,left);color:var(--mrss-reading-color);word-break:break-word;overflow-wrap:break-word;font-synthesis:none;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
@@ -2337,6 +2429,13 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-embeds{display:flex;flex-direction:column;gap:14px;margin:18px 0 20px}
 .mrss-embed{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2)}
 .mrss-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+/* The player is held until it can actually carry a Referer: a centred spinner
+   while the local host answers, and a card when it cannot be reached at all. */
+.mrss-embed--pending,.mrss-embed--blocked{display:flex;align-items:center;justify-content:center}
+.mrss-embed-card{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:34ch;padding:16px;text-align:center}
+.mrss-embed-card-title{margin:0;font-size:12.5px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
+.mrss-embed-card-actions{display:flex;align-items:center;gap:10px}
+.mrss-embed-card-actions .mrss-embed-note{margin-top:0}
 .mrss-embed-note{display:inline-block;margin-top:6px;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-secondary);text-decoration:none}
 .mrss-embed-note:hover{color:var(--dsw-alias-brand-primary);text-decoration:underline;text-underline-offset:.2em}
 .mrss-tweet{display:flex;flex-direction:column;gap:10px;margin:16px 0 20px}
@@ -2409,6 +2508,15 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-root[data-mrss-surface="paper"][data-mrss-theme="dark"],
 [data-ds-dark-theme] .mrss-root[data-mrss-surface="paper"]:not([data-mrss-theme="light"]){--dsw-alias-bg-base:#1b1b1b;--dsw-alias-bg-layer-1:#222221;--dsw-alias-bg-layer-2:#292c29;--dsw-alias-bg-layer-3:#32352f;--dsw-alias-border-l1:#3b3e39;--dsw-alias-border-l2:#4a4d46;--dsw-alias-border-l3:#5a5d55;--dsw-alias-border-l4:#6d7068;--dsw-alias-label-primary:#e4e4e1;--dsw-alias-label-secondary:#9d9a92;--dsw-alias-toast-bg:#43454a;--dsw-alias-toast-label:#f4f2ee;--mrss-link:#6cb0ff}
 @media (prefers-color-scheme:dark){.mrss-root[data-mrss-surface="paper"]:not([data-mrss-theme="light"]){--dsw-alias-bg-base:#1b1b1b;--dsw-alias-bg-layer-1:#222221;--dsw-alias-bg-layer-2:#292c29;--dsw-alias-bg-layer-3:#32352f;--dsw-alias-border-l1:#3b3e39;--dsw-alias-border-l2:#4a4d46;--dsw-alias-border-l3:#5a5d55;--dsw-alias-border-l4:#6d7068;--dsw-alias-label-primary:#e4e4e1;--dsw-alias-label-secondary:#9d9a92;--dsw-alias-toast-bg:#43454a;--dsw-alias-toast-label:#f4f2ee;--mrss-link:#6cb0ff}}
+/* Natural canvas and floating card palette across light, dark, and paper modes. */
+.mrss-root[data-mrss-theme="light"]{--mrss-canvas:#ececea;--mrss-card-bg:#ffffff;--mrss-active-bg:#ffffff;--mrss-card-border:rgba(0,0,0,.07);--mrss-divider:rgba(0,0,0,.07);--mrss-card-shadow:0 1px 3px rgba(0,0,0,.04),0 8px 24px -6px rgba(0,0,0,.08);--mrss-item-shadow:0 1px 2px rgba(0,0,0,.05),0 0 0 1px rgba(0,0,0,.055)}
+.mrss-root[data-mrss-theme="dark"],
+[data-ds-dark-theme] .mrss-root:not([data-mrss-theme="light"]){--mrss-canvas:#131315;--mrss-card-bg:#1c1c1f;--mrss-active-bg:#242428;--mrss-card-border:rgba(255,255,255,.08);--mrss-divider:rgba(255,255,255,.08);--mrss-card-shadow:0 2px 8px rgba(0,0,0,.30),0 12px 28px -8px rgba(0,0,0,.40);--mrss-item-shadow:0 1px 2px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.07)}
+@media (prefers-color-scheme:dark){.mrss-root:not([data-mrss-theme="light"]){--mrss-canvas:#131315;--mrss-card-bg:#1c1c1f;--mrss-active-bg:#242428;--mrss-card-border:rgba(255,255,255,.08);--mrss-divider:rgba(255,255,255,.08);--mrss-card-shadow:0 2px 8px rgba(0,0,0,.30),0 12px 28px -8px rgba(0,0,0,.40);--mrss-item-shadow:0 1px 2px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.07)}}
+.mrss-root[data-mrss-surface="paper"]{--mrss-canvas:#ede6d8;--mrss-card-bg:#fcf9f2;--mrss-active-bg:#fcf9f2;--mrss-card-border:rgba(59,55,48,.09);--mrss-divider:rgba(59,55,48,.09)}
+.mrss-root[data-mrss-surface="paper"][data-mrss-theme="dark"],
+[data-ds-dark-theme] .mrss-root[data-mrss-surface="paper"]:not([data-mrss-theme="light"]){--mrss-canvas:#131210;--mrss-card-bg:#1e1d1b;--mrss-active-bg:#262522;--mrss-card-border:rgba(228,228,225,.08);--mrss-divider:rgba(228,228,225,.08)}
+@media (prefers-color-scheme:dark){.mrss-root[data-mrss-surface="paper"]:not([data-mrss-theme="light"]){--mrss-canvas:#131210;--mrss-card-bg:#1e1d1b;--mrss-active-bg:#262522;--mrss-card-border:rgba(228,228,225,.08);--mrss-divider:rgba(228,228,225,.08)}}
 @media (prefers-contrast:more){
 .mrss-root[data-mrss-surface="paper"]{--dsw-alias-label-primary:#1c1b19;--dsw-alias-label-secondary:#45423c;--dsw-alias-border-l1:#a89b86;--mrss-link:#004c99}
 .mrss-root[data-mrss-surface="paper"][data-mrss-theme="dark"],
@@ -2530,12 +2638,12 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 @media (prefers-reduced-motion:reduce){.mrss-skel-row,.mrss-skel-avatar{animation:none;opacity:.7}}
 .mrss-reader > .mrss-center{animation:mrss-fade .16s ease-out both}
 .mrss-void{display:flex;flex-direction:column;align-items:center;gap:10px;animation:mrss-void-in .22s ease-out both}
-.mrss-ai-entry{display:inline-flex;align-items:center;gap:6px;margin-top:2px;padding:5px 11px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12.5px;line-height:1.5;cursor:pointer}
+.mrss-ai-entry{display:inline-flex;align-items:center;gap:6px;margin-top:2px;padding:6px 13px;border:1px solid var(--mrss-card-border);border-radius:999px;background:var(--mrss-card-bg);box-shadow:0 1px 3px rgba(0,0,0,.05);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12.5px;line-height:1.5;cursor:pointer}
 .mrss-ai-entry .mrss-icon{color:var(--dsw-alias-label-secondary)}
 .mrss-ai-entry:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l3)}
 .mrss-ai-entry:hover .mrss-icon{color:var(--dsw-alias-label-primary)}
 .mrss-ai-entry:disabled{opacity:.6;cursor:default}
-.mrss-digest-view{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base)}
+.mrss-digest-view{flex:1;min-height:0;display:flex;flex-direction:column;background:transparent}
 .mrss-digest-bar{flex:none;display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid var(--dsw-alias-border-l1)}
 .mrss-digest-title{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .mrss-whale{flex:none}
@@ -2702,7 +2810,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
 .mrss-addfeed-category{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .mrss-addfeed-category .mrss-select{min-width:200px}
 .mrss-addfeed-error{padding:7px 9px;border-radius:7px;font-size:12px;line-height:1.5;background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);color:var(--dsw-alias-state-error-primary)}
-.mrss-item-more{position:absolute;top:6px;right:6px;width:24px;height:24px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:6px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 82%,transparent);color:var(--dsw-alias-label-secondary);cursor:pointer;opacity:0;transition:opacity .12s ease}
+.mrss-item-more{position:absolute;top:8px;right:8px;width:24px;height:24px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:6px;background:color-mix(in srgb,var(--mrss-card-bg) 88%,transparent);color:var(--dsw-alias-label-secondary);cursor:pointer;opacity:0;transition:opacity .12s ease}
 .mrss-item:hover .mrss-item-more,.mrss-item:focus-within .mrss-item-more{opacity:1}
 .mrss-item-more:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .mrss-row-more{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;opacity:0}
@@ -5663,7 +5771,13 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
       const readLabel = unread ? t('reader.markRead') : t('reader.markUnread')
       const starLabel = article?.item.starred ? t('reader.unstar') : t('reader.star')
 
-      const readerPane = h('div', { className: 'mrss-reader' },
+      const readerPane = h('div', {
+        className: 'mrss-reader',
+        // No entry open: stay on the ambient canvas. The floating card appears
+        // with the article or the AI digest column.
+        'data-empty': !digest && !article ? 'true' : undefined,
+        'data-full': fullView ? 'true' : undefined,
+      },
         digest
           ? h('div', { className: 'mrss-digest-view' },
             h('div', { className: 'mrss-digest-bar' },
@@ -5727,19 +5841,19 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
             h('div', { className: 'mrss-reader-head' },
               h(Tip, { tip: t('reader.close'), align: 'start' },
                 h('button', {
-                  className: 'mrss-btn', 'data-icon': 'true', type: 'button',
+                  className: 'mrss-btn', 'data-icon': 'true', 'data-variant': 'ghost', type: 'button',
                   'aria-label': t('reader.close'), onClick: closeArticle,
                 }, h(Icon, { name: 'close' }))),
               h(Tip, { tip: t('reader.prev'), align: 'start' },
                 h('button', {
-                  className: 'mrss-btn', 'data-icon': 'true', type: 'button',
+                  className: 'mrss-btn', 'data-icon': 'true', 'data-variant': 'ghost', type: 'button',
                   'aria-label': t('reader.prev'),
                   disabled: currentIndex <= 0,
                   onClick: () => goRelative(-1),
                 }, h(Icon, { name: 'back' }))),
               h(Tip, { tip: t('reader.next'), align: 'start' },
                 h('button', {
-                  className: 'mrss-btn', 'data-icon': 'true', type: 'button',
+                  className: 'mrss-btn', 'data-icon': 'true', 'data-variant': 'ghost', type: 'button',
                   'aria-label': t('reader.next'),
                   disabled: currentIndex < 0 || currentIndex >= visibleEntries.length - 1,
                   onClick: () => goRelative(1),
@@ -5749,25 +5863,25 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
               h('div', { className: 'mrss-reader-actions' },
                 h(Tip, { tip: readLabel },
                   h('button', {
-                    className: 'mrss-btn', 'data-icon': 'true', type: 'button',
+                    className: 'mrss-btn', 'data-icon': 'true', 'data-variant': 'ghost', type: 'button',
                     'aria-label': readLabel, 'aria-pressed': unread ? 'false' : 'true',
                     onClick: () => { void toggleRead(article.item) },
                   }, h(Icon, { name: unread ? 'circle' : 'circle-check' }))),
                 h(Tip, { tip: starLabel },
                   h('button', {
-                    className: 'mrss-btn', 'data-icon': 'true', type: 'button',
+                    className: 'mrss-btn', 'data-icon': 'true', 'data-variant': 'ghost', type: 'button',
                     'aria-label': starLabel, 'aria-pressed': article.item.starred ? 'true' : 'false',
                     onClick: () => { void toggleStar(article.item) },
                   }, h(Icon, { name: 'star', filled: Boolean(article.item.starred) }))),
                 h(Tip, { tip: t('reader.share') },
                   h('button', {
-                    className: 'mrss-btn', 'data-icon': 'true', type: 'button',
+                    className: 'mrss-btn', 'data-icon': 'true', 'data-variant': 'ghost', type: 'button',
                     'aria-label': t('reader.share'),
                     onClick: () => { void shareArticle(article.item) },
                   }, h(Icon, { name: 'share' }))),
                 configured ? h(Tip, { tip: busy === 'fetch' ? t('reader.fetchingShort') : t('reader.readability') },
                   h('button', {
-                    className: 'mrss-btn', 'data-icon': 'true', type: 'button',
+                    className: 'mrss-btn', 'data-icon': 'true', 'data-variant': 'ghost', type: 'button',
                     'aria-label': t('reader.readability'),
                     disabled: busy === 'fetch',
                     onClick: () => { void fetchOriginalContent() },
@@ -5777,7 +5891,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
                   }))) : null,
                 h(Tip, { tip: fullView ? t('reader.exitFullView') : t('reader.fullView') },
                   h('button', {
-                    className: 'mrss-btn', 'data-icon': 'true', type: 'button',
+                    className: 'mrss-btn', 'data-icon': 'true', 'data-variant': 'ghost', type: 'button',
                     'aria-label': fullView ? t('reader.exitFullView') : t('reader.fullView'),
                     'aria-pressed': fullView ? 'true' : 'false',
                     'data-on': fullView ? 'true' : undefined,
@@ -5785,7 +5899,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
                   }, h(Icon, { name: fullView ? 'minimize' : 'maximize' }))),
                 article.item.url ? h(Tip, { tip: t('reader.original') },
                   h('a', {
-                    className: 'mrss-btn', 'data-icon': 'true', href: article.item.url,
+                    className: 'mrss-btn', 'data-icon': 'true', 'data-variant': 'ghost', href: article.item.url,
                     target: '_blank', rel: 'noreferrer', 'aria-label': t('reader.original'),
                   }, h(Icon, { name: 'external' }))) : null,
               ),
@@ -6312,7 +6426,7 @@ html[data-platform=darwin] [data-sidebar-collapsed] .mrss-root{padding-top:var(-
             h('div', { className: 'mrss-main' },
               listPane,
               fullView ? null : h('div', {
-                className: 'mrss-resizer',
+                className: 'mrss-resizer mrss-resizer--reader',
                 role: 'separator',
                 'aria-label': t('a11y.resizeList'),
                 onPointerDown: beginResize('list'),

@@ -40,7 +40,7 @@ const MIME = {
 const PALETTE = ['#4d93f8', '#ec6a5e', '#f2b44b', '#5bbd8b', '#8b6bd6', '#38a8c9', '#d6709b']
 
 let accounts = [
-  { id: 'default', baseUrl: 'https://rss.wjloven.com', username: 'nocosa' },
+  { id: 'default', baseUrl: 'https://rss.example.com', username: 'demo' },
   { id: 'work', baseUrl: 'https://rss.example.net', username: 'work' },
 ]
 let activeAccountId = 'default'

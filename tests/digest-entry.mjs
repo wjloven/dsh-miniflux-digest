@@ -211,6 +211,8 @@ async function run() {
     assert.equal(opened.digestCalls, 0, 'the entry should not fetch a draft any more')
     assert.equal(opened.title, 'AI digest', 'the digest header lost its title')
     assert.equal(opened.native, true, 'the native conversation slot was not rendered')
+    assert.equal(await evaluate('window.__retainCalls?.[0]?.facets?.conversation === true'), true,
+      'the digest session must retain the conversation facet; without it the embedded chat does not stream')
     assert.deepEqual(opened.actions, ['New chat', 'Close'], `unexpected header actions: ${opened.actions}`)
     assert.equal(opened.drafts.length, 0, 'opening the digest must leave the composer empty')
     assert.deepEqual(opened.chips, ['summary', 'slow', 'threads', 'changes', 'feeds', 'starred', 'unread', 'all'])

@@ -62,7 +62,7 @@
       },
       sessions: {
         create: async () => { window.__sessionCreates += 1; return `session-${window.__sessionCreates}` },
-        retain: (id, options) => ({ id, options, release() {} }),
+        retain: (id, options) => { (window.__retainCalls ||= []).push(options); return { id, options, release() {} } },
       },
       uiSession: {
         // Each session gets its own composer draft, like the real binding.
