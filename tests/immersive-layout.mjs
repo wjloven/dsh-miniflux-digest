@@ -168,7 +168,7 @@ try {
   for (const theme of ['light', 'dark']) {
     await client.send('Page.navigate', { url: `${URL_BASE}?theme=${theme}` })
     await wait(800)
-    await evaluate(`localStorage.clear(); localStorage.setItem('rss-miniflux:prefs', ${JSON.stringify(JSON.stringify({ locale: 'zh', surface: 'default' }))})`)
+    await evaluate(`localStorage.clear(); localStorage.setItem('rss-miniflux:prefs', ${JSON.stringify(JSON.stringify({ locale: 'zh', surface: 'default', theme }))})`)
     await client.send('Page.navigate', { url: `${URL_BASE}?theme=${theme}` })
     await wait(900)
 
